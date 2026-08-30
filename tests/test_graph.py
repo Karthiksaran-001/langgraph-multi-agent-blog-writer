@@ -6,7 +6,7 @@ from langgraph_multi_agent_blog_writer import (
 
 
 def test_initial_run_pauses_for_outline_approval():
-    state = run_blog_generation("AI in healthcare")
+    state = run_blog_generation("AI in healthcare", write_markdown=False)
 
     assert state["stage"] == "awaiting_outline_approval"
     assert state["awaiting_approval"] is True
@@ -15,8 +15,10 @@ def test_initial_run_pauses_for_outline_approval():
 
 
 def test_resume_after_approval_completes_article():
-    paused_state = run_blog_generation("AI in healthcare")
-    final_state = resume_blog_generation(paused_state, approved=True, feedback="Proceed")
+    paused_state = run_blog_generation("AI in healthcare", write_markdown=False)
+    final_state = resume_blog_generation(
+        paused_state, approved=True, feedback="Proceed", write_markdown=False
+    )
 
     assert final_state["stage"] == "complete"
     assert final_state["awaiting_approval"] is False
@@ -33,3 +35,19 @@ def test_stream_emits_state_and_thought_events():
     assert "agent_thought" in event_types
     assert "research" in nodes
     assert "approval" in nodes
+
+
+def test_resume_approval_writes_markdown_file(tmp_path):
+    paused_state = run_blog_generation("AI in finance", write_markdown=False)
+    final_state = resume_blog_generation(
+        paused_state,
+        approved=True,
+        feedback="Go ahead",
+        output_dir=str(tmp_path),
+        write_markdown=True,
+    )
+
+    assert "article_path" in final_state
+    output_path = tmp_path / "ai-in-finance.md"
+    assert output_path.exists()
+    assert output_path.read_text(encoding="utf-8") == final_state["final_article"]

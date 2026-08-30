@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+from pathlib import Path
 from typing import Any, Literal, TypedDict
 
 from langgraph.graph import END, START, StateGraph
@@ -27,6 +29,7 @@ class BlogState(TypedDict, total=False):
     approved: bool
     approval_feedback: str
     agent_thought: str
+    article_path: str
 
 
 def _collect_research_notes(state: ResearchState) -> ResearchState:
@@ -217,12 +220,45 @@ def _build_blog_graph():
 BLOG_GRAPH = _build_blog_graph()
 
 
-def run_blog_generation(prompt: str) -> BlogState:
-    return BLOG_GRAPH.invoke({"prompt": prompt})
+def _slugify_prompt(prompt: str) -> str:
+    slug = re.sub(r"[^a-zA-Z0-9]+", "-", prompt.strip().lower()).strip("-")
+    return slug or "blog-article"
+
+
+def _write_markdown_file(
+    final_article: str, prompt: str, output_dir: str = "output"
+) -> str:
+    target_dir = Path(output_dir)
+    target_dir.mkdir(parents=True, exist_ok=True)
+
+    base_name = _slugify_prompt(prompt)
+    file_path = target_dir / f"{base_name}.md"
+    suffix = 1
+    while file_path.exists():
+        file_path = target_dir / f"{base_name}-{suffix}.md"
+        suffix += 1
+
+    file_path.write_text(final_article, encoding="utf-8")
+    return str(file_path)
+
+
+def run_blog_generation(
+    prompt: str, output_dir: str = "output", write_markdown: bool = True
+) -> BlogState:
+    state = BLOG_GRAPH.invoke({"prompt": prompt})
+    if write_markdown and state.get("final_article"):
+        state["article_path"] = _write_markdown_file(
+            state["final_article"], prompt, output_dir
+        )
+    return state
 
 
 def resume_blog_generation(
-    paused_state: BlogState, approved: bool, feedback: str = ""
+    paused_state: BlogState,
+    approved: bool,
+    feedback: str = "",
+    output_dir: str = "output",
+    write_markdown: bool = True,
 ) -> BlogState:
     resume_input: BlogState = {
         **paused_state,
@@ -230,7 +266,12 @@ def resume_blog_generation(
         "approval_feedback": feedback,
         "awaiting_approval": False if approved else paused_state.get("awaiting_approval", False),
     }
-    return BLOG_GRAPH.invoke(resume_input)
+    state = BLOG_GRAPH.invoke(resume_input)
+    if write_markdown and state.get("final_article"):
+        state["article_path"] = _write_markdown_file(
+            state["final_article"], state.get("prompt", "blog-article"), output_dir
+        )
+    return state
 
 
 def stream_blog_generation(prompt: str):

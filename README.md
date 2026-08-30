@@ -27,9 +27,10 @@ from langgraph_multi_agent_blog_writer import (
 state = run_blog_generation("Future of renewable energy")
 assert state["awaiting_approval"] is True
 
-# Human approves outline and resumes.
+# Human approves outline and resumes (writes markdown to output/).
 final_state = resume_blog_generation(state, approved=True, feedback="Looks good")
 print(final_state["final_article"])
+print(final_state["article_path"])
 
 # Real-time stream of transitions and text events.
 for event in stream_blog_generation("AI in education"):
